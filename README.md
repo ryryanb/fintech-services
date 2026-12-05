@@ -1,3 +1,26 @@
+### AI-009 — Financial AI is read-only
+
+AI Platform can answer questions using authorized financial context, but it **cannot create, import, modify, or delete financial records** through its FinTech service connection. Customer-initiated write endpoints remain available to the normal authenticated application.
+
+Docker Compose provides defense in depth:
+
+1. `ai-platform` and `ai-db` run solely on `ai-private-network` and cannot resolve/reach `transaction-service`, `account-service`, `payment-service` or their databases through the application network.
+2. `ai-financial-read-gateway` is the only bridge between `ai-private-network` and `fintech-network`. Nginx permits **GET /transactions/ai-context** only, forwards the authenticated customer's bearer token for normal ownership checks, and blocks all other routes and HTTP methods. The gateway has no published port.
+3. Account, transaction and payment service and database ports publish to `127.0.0.1` only. This preserves local developer access without exposing these ports via the Docker host gateway.
+4. AI Platform additionally enforces an outbound client allowlist for the exact financial-context route and GET method. The model receives no tool that issues arbitrary financial-service commands.
+
+This safeguard is **not configurable off** via AI-007 strict grounding or AI-010 privacy flags. Those flags affect answer verification and information disclosure, not authorization to modify authoritative data. AI Platform can still write to its **own conversation database**; AI-009 prohibits writes to the separate authoritative financial services/databases.
+
+**Deployment:** Pull the AI-009 branches of both `fintech-services` and `ai-platform`, then recreate the Compose stack so network changes take effect:
+
+```bash
+docker compose up -d --build
+```
+
+Do **not** use `--no-deps` for this upgrade: `ai-financial-read-gateway` is a new dependency and the AI container must be recreated on its new network. To test, send a normal spending question through the chat interface; the AI should still be able to fetch the customer's context. Financial write operations through the read gateway must return 403/405, while normal authenticated transaction creation through Transaction Service continues to work.
+
+**Threat-model limits:** The gateway prevents model/tool mistakes and confines an ordinary AI container on this Compose topology. It is not a substitute for host security, Docker daemon isolation, production network policies, separate least-privilege database users, or a dedicated short-lived read-only service token. The AI backend still forwards an authenticated customer JWT for the allowed read operation. Do not grant AI Platform credentials to authoritative financial databases. In a non-Compose deployment, provide equivalent network/API gateway enforcement.
+
 # FinTech Services
 
 FinTech Services is a production-oriented financial services platform under active development. The project is being built as a collection of Spring Boot microservices using Java 21, PostgreSQL, Docker, and REST APIs.
