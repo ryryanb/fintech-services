@@ -38,7 +38,7 @@ jobs:
       - name: Validate AI-009 read-only financial boundary
         run: |
           node --test tests/ai009-boundary.test.mjs
-          docker run --rm \
+          docker run --rm --add-host transaction-service:127.0.0.1 \
             -v "$PWD/infra/ai-financial-read-gateway.conf:/etc/nginx/conf.d/default.conf:ro" \
             nginx:1.27-alpine nginx -t
 
