@@ -3166,3 +3166,25 @@ form {
   .assistant-messages { scroll-behavior: auto; }
   .assistant-thinking i { animation: none; opacity: .7; }
 }
+
+/* LaTeX within existing FinTech AI chat bubbles (KaTeX). */
+.assistant-markdown-math-inline {
+  display: inline;
+  max-width: 100%;
+}
+
+.assistant-markdown-math-block {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: .35rem 0;
+  text-align: center;
+}
+
+.assistant-markdown-math-block .katex-display {
+  margin: .45rem 0;
+}
+
+.assistant-markdown .katex {
+  font-size: 1.06em;
+}

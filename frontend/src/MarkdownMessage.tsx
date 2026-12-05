@@ -1,10 +1,44 @@
 import type { ReactNode } from 'react';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+
+function renderMath(expression: string, displayMode: boolean, key: number): ReactNode {
+  try {
+    // Model output is untrusted: do not allow HTML, URLs, or trusted commands.
+    const html = katex.renderToString(expression, {
+      displayMode, throwOnError: false, trust: false,
+      strict: 'warn', maxExpand: 1000, output: 'htmlAndMathml',
+    });
+    return displayMode
+      ? <div className="assistant-markdown-math-block" key={key} dangerouslySetInnerHTML={{ __html: html }} />
+      : <span className="assistant-markdown-math-inline" key={key} dangerouslySetInnerHTML={{ __html: html }} />;
+  } catch {
+    return <code className="assistant-markdown-inline-code" key={key}>{expression}</code>;
+  }
+}
+
+/** Avoid parsing literal dollar amounts ($2,500 and $1,400) as LaTeX. */
+function looksLikeMath(expression: string): boolean {
+  const text = expression.trim();
+  return /\\[A-Za-z]+|[=^_+*/]|\b(?:sqrt|sum|pi)\b/.test(text) || /^[a-zA-Z]$/.test(text);
+}
+
 
 function renderInline(text: string): ReactNode[] {
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)]+\))/g;
+  // Code spans precede math tokens, preserving literal LaTeX in backticks.
+  const pattern = /(\x60[^\x60]+\x60|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\n])+\$|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)]+\))/g;
   return text.split(pattern).filter(Boolean).map((part, index) => {
-    if (part.startsWith('`') && part.endsWith('`')) {
+    if (part.startsWith('\x60') && part.endsWith('\x60')) {
       return <code className="assistant-markdown-inline-code" key={index}>{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith('\\(') && part.endsWith('\\)')) {
+      return renderMath(part.slice(2, -2), false, index);
+    }
+    if (part.startsWith('$$') && part.endsWith('$$') && part.length > 4) {
+      return renderMath(part.slice(2, -2), true, index);
+    }
+    if (part.startsWith('$') && part.endsWith('$') && part.length > 2 && looksLikeMath(part.slice(1, -1))) {
+      return renderMath(part.slice(1, -1), false, index);
     }
     if ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__'))) {
       return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -29,6 +63,7 @@ function splitTableRow(line: string): string[] {
 }
 
 function isBlockStart(line: string): boolean {
+  if (/^\s*(?:\$\$|\\\[)/.test(line)) return true;
   return /^\s*(#{1,6}\s|\`\`\`|>\s?|[-*_]{3,}\s*$|[-*+]\s|\d+[.)]\s)/.test(line);
 }
 
@@ -49,6 +84,35 @@ function renderBlocks(source: string, keyPrefix = 'block'): ReactNode[] {
       while (i < lines.length && !/^\s*\`\`\`/.test(lines[i])) code.push(lines[i++]);
       if (i < lines.length) i += 1;
       nodes.push(<pre className="assistant-markdown-code" key={key++}><code data-language={language || undefined}>{code.join('\n')}</code></pre>);
+      continue;
+    }
+
+    // Display math can span lines; fenced code was handled first.
+    const trimmed = line.trim();
+    const displayStart = trimmed.startsWith('$') ? '$'
+      : trimmed.startsWith('\\[') ? '\\[' : null;
+    if (displayStart) {
+      const closing = displayStart === '$' ? '$' : '\\]';
+      const opening = trimmed.slice(displayStart.length);
+      const pieces: string[] = [];
+      const closingAt = opening.indexOf(closing);
+      if (closingAt >= 0) {
+        pieces.push(opening.slice(0, closingAt));
+        i += 1;
+      } else {
+        if (opening) pieces.push(opening);
+        i += 1;
+        while (i < lines.length) {
+          const end = lines[i].indexOf(closing);
+          if (end >= 0) {
+            pieces.push(lines[i].slice(0, end));
+            i += 1;
+            break;
+          }
+          pieces.push(lines[i++]);
+        }
+      }
+      nodes.push(renderMath(pieces.join('\n'), true, key++));
       continue;
     }
 
