@@ -35,6 +35,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Validate AI-009 read-only financial boundary
+        run: |
+          node --test tests/ai009-boundary.test.mjs
+          docker run --rm \
+            -v "$PWD/infra/ai-financial-read-gateway.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:1.27-alpine nginx -t
+
       - name: Type-check and build frontend
         working-directory: frontend
         run: |
