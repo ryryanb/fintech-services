@@ -173,17 +173,21 @@ public class FinancialTransactionServiceImpl
                         throw new IllegalArgumentException("days must be 1-365 and limit must be 1-500");
                 }
                 String bearerToken = extractBearerToken(authentication);
-                List<UUID> accountIds = accountServiceClient.getCustomerAccounts(bearerToken)
-                                .stream().map(CustomerAccountResponse::id).filter(java.util.Objects::nonNull).toList();
+                List<CustomerAccountResponse> accounts = accountServiceClient.getCustomerAccounts(bearerToken)
+                                .stream().filter(account -> account.id() != null).toList();
+                List<UUID> accountIds = accounts.stream().map(CustomerAccountResponse::id).toList();
+                OffsetDateTime generatedAt = OffsetDateTime.now(java.time.ZoneOffset.UTC);
+                OffsetDateTime from = generatedAt.minusDays(periodDays);
                 if (accountIds.isEmpty()) {
-                        return new FinancialContextResponse(periodDays, 0, false, List.of());
+                        return new FinancialContextResponse(periodDays, 0, false, List.of(),
+                                        accounts, generatedAt, from, "Transaction Service", "Account Service");
                 }
-                OffsetDateTime from = OffsetDateTime.now().minusDays(periodDays);
                 List<FinancialTransaction> recent = transactionRepository
                                 .findByAccountIdInAndTransactionDateGreaterThanEqualOrderByTransactionDateDesc(accountIds, from);
                 boolean truncated = recent.size() > limit;
                 List<TransactionResponse> transactions = recent.stream().limit(limit).map(this::toResponse).toList();
-                return new FinancialContextResponse(periodDays, transactions.size(), truncated, transactions);
+                return new FinancialContextResponse(periodDays, transactions.size(), truncated,
+                                transactions, accounts, generatedAt, from, "Transaction Service", "Account Service");
         }
 
         private String resolveCategory(TransactionRequest request, Authentication authentication) {

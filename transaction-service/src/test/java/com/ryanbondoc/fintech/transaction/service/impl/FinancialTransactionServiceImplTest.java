@@ -511,6 +511,77 @@ class FinancialTransactionServiceImplTest {
                 assertThat(captor.getValue().getAmount()).isEqualByComparingTo("125.00");
         }
 
+
+        @Test
+        void aiContextIncludesOnlyCustomerAccountsAndTheirTransactionsWithCoverageMetadata() {
+                UUID ownedAccount = UUID.randomUUID();
+                JwtAuthenticationToken authenticatedUser = createAuthentication();
+                String token = "Bearer " + authenticatedUser.getToken().getTokenValue();
+
+                when(accountServiceClient.getCustomerAccounts(token))
+                                .thenReturn(List.of(new com.ryanbondoc.fintech.transaction.client.CustomerAccountResponse(
+                                                ownedAccount, "Checking", "PHP", new BigDecimal("3500.00"), "ACTIVE")));
+
+                FinancialTransaction transaction = FinancialTransaction.builder()
+                                .id(UUID.randomUUID())
+                                .accountId(ownedAccount)
+                                .type(TransactionType.PAYMENT)
+                                .direction(TransactionDirection.DEBIT)
+                                .amount(new BigDecimal("250.00"))
+                                .currency("PHP")
+                                .status(TransactionStatus.COMPLETED)
+                                .transactionDate(OffsetDateTime.now())
+                                .build();
+
+                when(transactionRepository.findByAccountIdInAndTransactionDateGreaterThanEqualOrderByTransactionDateDesc(
+                                eq(List.of(ownedAccount)), any(OffsetDateTime.class)))
+                                .thenReturn(List.of(transaction));
+
+                var response = transactionService.getFinancialContext(90, 250, authenticatedUser);
+
+                assertThat(response.accounts()).hasSize(1);
+                assertThat(response.accounts().get(0).balance()).isEqualByComparingTo("3500.00");
+                assertThat(response.transactionCount()).isEqualTo(1);
+                assertThat(response.transactions()).hasSize(1);
+                assertThat(response.transactions().get(0).accountId()).isEqualTo(ownedAccount);
+                assertThat(response.generatedAt()).isNotNull();
+                assertThat(response.periodStart()).isNotNull();
+                assertThat(response.transactionSource()).isEqualTo("Transaction Service");
+                assertThat(response.accountSource()).isEqualTo("Account Service");
+                assertThat(response.truncated()).isFalse();
+        }
+
+        @Test
+        void aiContextMarksLimitedTransactionResultsAsTruncated() {
+                UUID account = UUID.randomUUID();
+                JwtAuthenticationToken user = createAuthentication();
+                String token = "Bearer " + user.getToken().getTokenValue();
+
+                when(accountServiceClient.getCustomerAccounts(token))
+                                .thenReturn(List.of(new com.ryanbondoc.fintech.transaction.client.CustomerAccountResponse(
+                                                account, "Checking", "USD", BigDecimal.ZERO, "ACTIVE")));
+                var transactions = java.util.stream.IntStream.range(0, 3)
+                                .mapToObj(i -> FinancialTransaction.builder()
+                                                .id(UUID.randomUUID())
+                                                .accountId(account)
+                                                .type(TransactionType.PAYMENT)
+                                                .direction(TransactionDirection.DEBIT)
+                                                .amount(BigDecimal.valueOf(i + 1))
+                                                .currency("USD")
+                                                .status(TransactionStatus.COMPLETED)
+                                                .transactionDate(OffsetDateTime.now().minusDays(i))
+                                                .build())
+                                .toList();
+                when(transactionRepository.findByAccountIdInAndTransactionDateGreaterThanEqualOrderByTransactionDateDesc(
+                                eq(List.of(account)), any(OffsetDateTime.class))).thenReturn(transactions);
+
+                var result = transactionService.getFinancialContext(90, 2, user);
+
+                assertThat(result.truncated()).isTrue();
+                assertThat(result.transactionCount()).isEqualTo(2);
+                assertThat(result.transactions()).hasSize(2);
+        }
+
         private JwtAuthenticationToken createAuthentication() {
 
                 Jwt jwt = Jwt.withTokenValue("test-token")
