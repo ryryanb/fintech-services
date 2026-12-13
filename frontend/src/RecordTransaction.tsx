@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -101,7 +102,7 @@ export default function RecordTransaction({
       const token = getAccessToken();
       if (!token) return;
       try {
-        const response = await fetch('/api/categories', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: controller.signal });
+        const response = await authenticatedFetch('/api/categories', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: controller.signal });
         if (!response.ok) return;
         const payload: unknown = await response.json();
         if (Array.isArray(payload) && payload.every(item => typeof item === 'object' && item !== null && 'id' in item && typeof item.id === 'string' && 'name' in item && typeof item.name === 'string')) setCustomCategories(payload as CustomCategory[]);
@@ -116,7 +117,7 @@ export default function RecordTransaction({
         return;
       }
       try {
-        const response = await fetch('/api/accounts', {
+        const response = await authenticatedFetch('/api/accounts', {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           signal: controller.signal,
         });
@@ -184,7 +185,7 @@ export default function RecordTransaction({
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/transactions', {
+      const response = await authenticatedFetch('/api/transactions', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
