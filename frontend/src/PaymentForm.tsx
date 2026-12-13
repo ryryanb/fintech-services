@@ -1,6 +1,5 @@
-import { authenticatedFetch } from './authSession';
-import { useState, type FormEvent } from 'react';
-import { getAccessToken } from './authSession';
+import { useRef, useState, type FormEvent } from 'react';
+import { clearPaymentAttempt, idempotencyKeyFor, submitPayment, validatePayment, type PaymentProvider } from './paymentSubmission';
 
 type PaymentFormProps = {
   onBackToTransactions: () => void;
@@ -8,119 +7,45 @@ type PaymentFormProps = {
   onSignOut: () => void;
 };
 
-type CheckoutResponse = {
-  paymentId: string;
-  amount: number | string;
-  currency: string;
-  description: string;
-  provider: 'STRIPE' | 'PAYPAL';
-  status: string;
-  checkoutUrl: string;
-};
-
 const supportedCurrencies = ['PHP', 'USD', 'EUR', 'GBP', 'SGD', 'AUD', 'CAD'] as const;
-
-function isCheckoutResponse(value: unknown): value is CheckoutResponse {
-  if (typeof value !== 'object' || value === null) return false;
-  const result = value as Record<string, unknown>;
-  return typeof result.paymentId === 'string' &&
-    (typeof result.amount === 'number' || typeof result.amount === 'string') &&
-    typeof result.currency === 'string' &&
-    typeof result.description === 'string' &&
-    (result.provider === 'STRIPE' || result.provider === 'PAYPAL') &&
-    typeof result.status === 'string' &&
-    typeof result.checkoutUrl === 'string';
-}
-
-function errorMessage(payload: unknown, status: number): string {
-  if (typeof payload === 'object' && payload !== null) {
-    const data = payload as Record<string, unknown>;
-    for (const key of ['detail', 'message', 'title']) {
-      if (typeof data[key] === 'string' && data[key]) return data[key] as string;
-    }
-  }
-  if (status === 400) return 'The payment details were not accepted. Check the amount and currency, then try again.';
-  if (status === 401 || status === 403) return 'Your session has expired. Please sign in again.';
-  return 'We could not start your payment. Please try again.';
-}
 
 export default function PaymentForm({ onBackToTransactions, onViewAccounts, onSignOut }: PaymentFormProps) {
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<(typeof supportedCurrencies)[number]>('PHP');
-  const [provider, setProvider] = useState<'STRIPE' | 'PAYPAL'>('STRIPE');
+  const [provider, setProvider] = useState<PaymentProvider>('STRIPE');
   const [description, setDescription] = useState('Demo purchase');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(() =>
-    sessionStorage.getItem('paymentCheckoutIdempotencyKey'));
+  // Guard synchronously: two rapid clicks can occur before React rerenders.
+  const submittingRef = useRef(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingRef.current) return;
     setError('');
-
-    const numericAmount = Number(amount);
-    if (!Number.isFinite(numericAmount) || numericAmount < 0.5) {
-      setError('Enter an amount of at least 0.50.');
-      return;
-    }
-    if (!/^\d+(\.\d{1,2})?$/.test(amount.trim())) {
-      setError('Enter an amount with no more than two decimal places.');
-      return;
-    }
-    const cleanDescription = description.trim();
-    if (!cleanDescription || cleanDescription.length > 120) {
-      setError('Enter a description of up to 120 characters.');
+    let details;
+    try {
+      details = validatePayment({ amount, currency, description, provider });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Check your payment details.');
       return;
     }
 
-    const token = getAccessToken();
-    if (!token) {
-      setError('Your session has expired. Please sign in again.');
-      return;
-    }
-
-    const requestKey = idempotencyKey ?? crypto.randomUUID();
-    setIdempotencyKey(requestKey);
-    sessionStorage.setItem('paymentCheckoutIdempotencyKey', requestKey);
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      const response = await authenticatedFetch('/api/payments/checkout', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'Idempotency-Key': requestKey,
-        },
-        body: JSON.stringify({ amount: numericAmount, currency, description: cleanDescription, provider }),
-      });
-      const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(errorMessage(payload, response.status));
-      if (!isCheckoutResponse(payload)) {
-        throw new Error('The Payment Service returned an unexpected response. Please try again.');
-      }
-
-      let checkoutUrl: URL;
-      try {
-        checkoutUrl = new URL(payload.checkoutUrl);
-      } catch {
-        throw new Error('The Payment Service returned an invalid Checkout URL.');
-      }
-      const trustedHosts = payload.provider === 'STRIPE'
-        ? ['checkout.stripe.com']
-        : ['www.sandbox.paypal.com', 'sandbox.paypal.com'];
-      if (checkoutUrl.protocol !== 'https:' || !trustedHosts.includes(checkoutUrl.hostname)) {
-        throw new Error('The Payment Service returned an untrusted Checkout URL.');
-      }
-
-      sessionStorage.removeItem('paymentCheckoutIdempotencyKey');
-      setIdempotencyKey(null);
-      window.location.assign(checkoutUrl.toString());
+      const key = idempotencyKeyFor(details);
+      const checkoutUrl = await submitPayment(details, key);
+      // A PENDING checkout is not a successful payment. Payment status is
+      // established only by the provider's verified confirmation.
+      window.location.assign(checkoutUrl);
+      clearPaymentAttempt();
     } catch (cause) {
       setError(cause instanceof TypeError
-        ? 'Unable to reach the Payment Service. Check that it is running and try again.'
-        : cause instanceof Error ? cause.message : 'We could not start your payment. Please try again.');
+        ? 'Unable to reach the Payment Service. Retry with the same details to safely resume this checkout.'
+        : cause instanceof Error ? cause.message : 'We could not start your payment.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -166,7 +91,7 @@ export default function PaymentForm({ onBackToTransactions, onViewAccounts, onSi
                   name="payment-provider"
                   value="STRIPE"
                   checked={provider === 'STRIPE'}
-                  onChange={() => { setProvider('STRIPE'); setIdempotencyKey(null); sessionStorage.removeItem('paymentCheckoutIdempotencyKey'); }}
+                  onChange={() => { setProvider('STRIPE'); clearPaymentAttempt(); }}
                   disabled={submitting}
                 />
                 <span className="provider-option-mark" aria-hidden="true">S</span>
@@ -177,7 +102,7 @@ export default function PaymentForm({ onBackToTransactions, onViewAccounts, onSi
                 <span className="provider-option-check" aria-hidden="true">✓</span>
               </label>
               <label className={`provider-option ${provider === 'PAYPAL' ? 'provider-option-selected' : ''}`}>
-                <input type="radio" name="payment-provider" value="PAYPAL" checked={provider === 'PAYPAL'} onChange={() => { setProvider('PAYPAL'); setIdempotencyKey(null); sessionStorage.removeItem('paymentCheckoutIdempotencyKey'); }} disabled={submitting} />
+                <input type="radio" name="payment-provider" value="PAYPAL" checked={provider === 'PAYPAL'} onChange={() => { setProvider('PAYPAL'); clearPaymentAttempt(); }} disabled={submitting} />
                 <span className="provider-option-mark provider-option-mark-paypal" aria-hidden="true">P</span>
                 <span className="provider-option-copy">
                   <strong>PayPal</strong>
@@ -200,7 +125,7 @@ export default function PaymentForm({ onBackToTransactions, onViewAccounts, onSi
                 step="0.01"
                 inputMode="decimal"
                 value={amount}
-                onChange={event => { setAmount(event.target.value); setIdempotencyKey(null); sessionStorage.removeItem('paymentCheckoutIdempotencyKey'); }}
+                onChange={event => { setAmount(event.target.value); clearPaymentAttempt(); }}
                 placeholder="0.00"
                 disabled={submitting}
                 autoComplete="off"
@@ -210,7 +135,7 @@ export default function PaymentForm({ onBackToTransactions, onViewAccounts, onSi
 
             <label className="record-field">
               <span>Currency <span aria-hidden="true">*</span></span>
-              <select value={currency} onChange={event => { setCurrency(event.target.value as (typeof supportedCurrencies)[number]); setIdempotencyKey(null); sessionStorage.removeItem('paymentCheckoutIdempotencyKey'); }} disabled={submitting}>
+              <select value={currency} onChange={event => { setCurrency(event.target.value as (typeof supportedCurrencies)[number]); clearPaymentAttempt(); }} disabled={submitting}>
                 {supportedCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
               </select>
             </label>
@@ -222,7 +147,7 @@ export default function PaymentForm({ onBackToTransactions, onViewAccounts, onSi
                 required
                 maxLength={120}
                 value={description}
-                onChange={event => { setDescription(event.target.value); setIdempotencyKey(null); sessionStorage.removeItem('paymentCheckoutIdempotencyKey'); }}
+                onChange={event => { setDescription(event.target.value); clearPaymentAttempt(); }}
                 placeholder="What is this payment for?"
                 disabled={submitting}
               />
@@ -236,7 +161,7 @@ export default function PaymentForm({ onBackToTransactions, onViewAccounts, onSi
               {submitting ? 'Preparing secure checkout…' : 'Continue to secure checkout'} <span aria-hidden="true">→</span>
             </button>
           </div>
-          <p className="payment-form-disclaimer">Payment details are entered on the provider's hosted page. PayPal approval creates an order but does not capture funds yet; capture and verified payment confirmation require a follow-up integration.</p>
+          <p className="payment-form-disclaimer">Submitting a payment starts a secure provider checkout; it does not mean funds have been captured. Stripe completion is confirmed by a verified webhook. PayPal sandbox payments require approval and a verified capture.</p>
         </form>
         <footer className="form-footer">© 2026 Fintech Services <span aria-hidden="true">·</span> Your financial life, in clearer view</footer>
       </section>
