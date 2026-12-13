@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useEffect, useState } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -14,7 +15,7 @@ export default function PaymentCompletion({ paymentId, orderId, onDone }: Props)
       const token = getAccessToken();
       if (!token) { setMessage('Please sign in again to complete this payment.'); return; }
       try {
-        const response = await fetch(`/api/payments/${encodeURIComponent(paymentId)}/complete/paypal?token=${encodeURIComponent(orderId)}`, {
+        const response = await authenticatedFetch(`/api/payments/${encodeURIComponent(paymentId)}/complete/paypal?token=${encodeURIComponent(orderId)}`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         });
