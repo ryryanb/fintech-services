@@ -1,3 +1,13 @@
+## FE-009 — Graceful authentication expiry
+
+FinTech frontend access tokens are held **only in memory**. The login response's `expiresIn` (seconds) and JWT `exp` (when available) are used to schedule session expiry; the earlier deadline wins. Backend validation remains authoritative.
+
+All protected API requests (including streamed AI chat, transactions, accounts, categories, profile, and payments) use the shared `authenticatedFetch` helper. On a **401 Unauthorized** response or elapsed token lifetime, it clears the access token, emits a single session-expired event, returns to `/login`, and shows **"Your session has expired. Please sign in again."** A **403 Forbidden** response does not sign out the user because access restrictions are not necessarily authentication expiry.
+
+Sign-out continues to clear the in-memory token without showing an expiry notice. No background refresh, persistent token storage, automatic replay of write requests, or third-party authentication changes are introduced. A stale 401 from an old request cannot sign out a newer session.
+
+Run `npm test` and `npm run build` from `frontend/`; the new `auth-session.test.mjs` tests JWT expiry, 401/403, stale responses, and normal sign-out.
+
 # Fintech Services Frontend
 
 React, TypeScript, and Vite frontend for the Fintech Services application.

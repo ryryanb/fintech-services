@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useState, type FormEvent } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -98,7 +99,7 @@ export default function AddFinancialAccount({ onBackToAccounts, onSignOut }: Add
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/accounts', {
+      const response = await authenticatedFetch('/api/accounts', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,

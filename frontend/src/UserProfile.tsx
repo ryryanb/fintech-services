@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -77,7 +78,7 @@ export default function UserProfile({ onSignOut, onViewAccounts, onViewTransacti
       setLoading(true);
       setError('');
       try {
-        const response = await fetch(`/api/customers/by-user/${encodeURIComponent(userId)}`, {
+        const response = await authenticatedFetch(`/api/customers/by-user/${encodeURIComponent(userId)}`, {
           headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
           signal: controller.signal,
         });
@@ -169,7 +170,7 @@ export default function UserProfile({ onSignOut, onViewAccounts, onViewTransacti
     setSaveError('');
     setSaveNotice('');
     try {
-      const response = await fetch(`/api/customers/${encodeURIComponent(profile.id)}`, {
+      const response = await authenticatedFetch(`/api/customers/${encodeURIComponent(profile.id)}`, {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${token}`,

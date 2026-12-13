@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useEffect, useState } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -121,7 +122,7 @@ export default function FinancialAccounts({ onBackToProfile, onAddAccount, onSig
       }
 
       try {
-        const response = await fetch('/api/accounts', {
+        const response = await authenticatedFetch('/api/accounts', {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           signal: controller.signal,
         });
@@ -160,7 +161,7 @@ export default function FinancialAccounts({ onBackToProfile, onAddAccount, onSig
     setPlaidError('');
     setPlaidMessage('');
     try {
-      const response = await fetch('/api/accounts/connections/plaid/link-token', {
+      const response = await authenticatedFetch('/api/accounts/connections/plaid/link-token', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       });
@@ -177,7 +178,7 @@ export default function FinancialAccounts({ onBackToProfile, onAddAccount, onSig
         token: linkToken,
         onSuccess: async (publicToken, metadata) => {
           try {
-            const exchangeResponse = await fetch('/api/accounts/connections/plaid', {
+            const exchangeResponse = await authenticatedFetch('/api/accounts/connections/plaid', {
               method: 'POST',
               headers: {
                 Authorization: `Bearer ${token}`,
@@ -236,7 +237,7 @@ export default function FinancialAccounts({ onBackToProfile, onAddAccount, onSig
     setDetailError('');
 
     try {
-      const response = await fetch(`/api/accounts/${encodeURIComponent(accountId)}`, {
+      const response = await authenticatedFetch(`/api/accounts/${encodeURIComponent(accountId)}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       });
       if (!response.ok) throw new Error(friendlyError(response.status, 'detail'));

@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useCallback, useEffect, useState } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -13,7 +14,7 @@ export default function PaymentStatus({ paymentId, onDone }: Props) {
     if (!token) { setError('Your session has expired. Sign in again.'); return; }
     setLoading(true); setError('');
     try {
-      const response = await fetch(`/api/payments/${encodeURIComponent(paymentId)}`, {
+      const response = await authenticatedFetch(`/api/payments/${encodeURIComponent(paymentId)}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       });
       const payload: unknown = await response.json().catch(() => null);

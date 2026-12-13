@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useState, type FormEvent } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -83,7 +84,7 @@ export default function PaymentForm({ onBackToTransactions, onViewAccounts, onSi
     sessionStorage.setItem('paymentCheckoutIdempotencyKey', requestKey);
     setSubmitting(true);
     try {
-      const response = await fetch('/api/payments/checkout', {
+      const response = await authenticatedFetch('/api/payments/checkout', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,

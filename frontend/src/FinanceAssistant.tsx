@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import MarkdownMessage from './MarkdownMessage';
 import { getAccessToken } from './authSession';
@@ -9,7 +10,7 @@ const API = 'http://localhost:8089/api';
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getAccessToken();
   if (!token) throw new Error('Your session has ended. Please sign in again.');
-  const response = await fetch(`${API}${path}`, {
+  const response = await authenticatedFetch(`${API}${path}`, {
     ...options,
     headers: { Authorization: `Bearer ${token}`, ...(options.body ? { 'Content-Type': 'text/plain' } : {}), ...options.headers },
   });
@@ -97,7 +98,7 @@ export default function FinanceAssistant({ onBack, onSignOut }: { onBack: () => 
       ]);
       setQuestion('');
       const token = getAccessToken();
-      const response = await fetch(`${API}/conversations/${conversationId}/messages/stream`, {
+      const response = await authenticatedFetch(`${API}/conversations/${conversationId}/messages/stream`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' },
         body: content,

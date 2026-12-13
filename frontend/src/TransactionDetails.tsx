@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useEffect, useState } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -116,7 +117,7 @@ export default function TransactionDetails({
       }
 
       try {
-        const response = await fetch(`/api/transactions/${encodeURIComponent(transactionId)}`, {
+        const response = await authenticatedFetch(`/api/transactions/${encodeURIComponent(transactionId)}`, {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           signal: controller.signal,
         });
@@ -134,7 +135,7 @@ export default function TransactionDetails({
         // Account metadata is supplementary; transaction details remain available
         // if the account lookup fails or returns an unexpected payload.
         try {
-          const accountResponse = await fetch(`/api/accounts/${encodeURIComponent(payload.accountId)}`, {
+          const accountResponse = await authenticatedFetch(`/api/accounts/${encodeURIComponent(payload.accountId)}`, {
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: controller.signal,
           });
