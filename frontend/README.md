@@ -395,3 +395,16 @@ From the authenticated profile page, select **Edit profile** to update first nam
 5. Cancel an edit and verify unsaved changes are discarded.
 6. Sign in as another customer and verify the API does not allow updating the first customer's profile.
 7. Run `npm run typecheck` and `npm run build` from `frontend/`.
+
+
+## FE-045 — Submit payment
+
+The **Make a payment** screen submits a validated, authenticated `POST /api/payments/checkout` request to Payment Service with `amount`, `currency`, `description`, `provider`, and a customer-scoped `Idempotency-Key`.
+
+- Client-side validation matches the backend's minimum amount (0.50), two decimal places, maximum amount (9,999,999,999.99), supported currencies, and 120-character description limit. The server independently validates all fields.
+- A synchronous in-flight guard prevents multiple checkout requests from rapid repeated clicks.
+- The session-scoped idempotency key is associated with the exact normalized payment details. Retrying unchanged details after a transient error reuses the key; changing any details uses a new key. Tokens are never stored with the key.
+- Before leaving the site, the response must contain a valid payment UUID, the requested amount/currency/description/provider, `PENDING` status, and a secure provider-hosted URL. The client refuses mismatched or untrusted responses.
+- Network and provider failures remain visible and can be retried. Checkout initialization **is not payment completion**. Stripe status requires verified webhooks; PayPal sandbox payments require approved capture.
+- Run `npm test` from `frontend/` to exercise payment validation, idempotency, 401/session behavior, API contract checks, provider URL restrictions, and failure handling.
+
