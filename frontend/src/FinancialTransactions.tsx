@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -163,7 +164,7 @@ export default function FinancialTransactions({
       throw new Error('Your session has ended or your customer profile could not be identified. Please sign in again.');
     }
 
-    const accountResponse = await fetch(`/api/accounts?customerId=${encodeURIComponent(customerId)}`, {
+    const accountResponse = await authenticatedFetch(`/api/accounts?customerId=${encodeURIComponent(customerId)}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       signal,
     });
@@ -175,7 +176,7 @@ export default function FinancialTransactions({
     const customerAccounts = accountPayload as FinancialAccount[];
     setAccounts(customerAccounts);
     try {
-      const connectionsResponse = await fetch('/api/accounts/connections', {
+      const connectionsResponse = await authenticatedFetch('/api/accounts/connections', {
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal,
       });
       if (connectionsResponse.ok) {
@@ -187,7 +188,7 @@ export default function FinancialTransactions({
     } catch { setPlaidConnections([]); }
 
     const results = await Promise.all(customerAccounts.map(async account => {
-      const response = await fetch(`/api/transactions?accountId=${encodeURIComponent(account.id)}`, {
+      const response = await authenticatedFetch(`/api/transactions?accountId=${encodeURIComponent(account.id)}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         signal,
       });
@@ -235,7 +236,7 @@ export default function FinancialTransactions({
     try {
       let added = 0, updated = 0, removed = 0;
       for (const connection of activeConnections) {
-        const response = await fetch(`/api/accounts/connections/${encodeURIComponent(connection.id)}/transactions/sync`, {
+        const response = await authenticatedFetch(`/api/accounts/connections/${encodeURIComponent(connection.id)}/transactions/sync`, {
           method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         });
         if (!response.ok) throw new Error(responseError(response.status));
