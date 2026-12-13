@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './authSession';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getAccessToken } from './authSession';
 
@@ -27,7 +28,7 @@ export default function SpendingCategories({ onBack, onSignOut }: SpendingCatego
       const token = getAccessToken();
       if (!token) { setError('Your session has ended. Please sign in again.'); setLoading(false); return; }
       try {
-        const response = await fetch('/api/categories', {
+        const response = await authenticatedFetch('/api/categories', {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: controller.signal,
         });
         if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'Your session is no longer valid. Please sign in again.' : 'We could not load your custom categories. Please try again.');
@@ -52,7 +53,7 @@ export default function SpendingCategories({ onBack, onSignOut }: SpendingCatego
     if (!token) { setError('Your session has ended. Please sign in again.'); return; }
     setSaving(true);
     try {
-      const response = await fetch('/api/categories', {
+      const response = await authenticatedFetch('/api/categories', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ name: normalized }),
@@ -77,7 +78,7 @@ export default function SpendingCategories({ onBack, onSignOut }: SpendingCatego
     if (!token) { setError('Your session has ended. Please sign in again.'); return; }
     setError(''); setNotice('');
     try {
-      const response = await fetch(`/api/categories/${encodeURIComponent(category.id)}`, {
+      const response = await authenticatedFetch(`/api/categories/${encodeURIComponent(category.id)}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       });
       if (!response.ok) throw new Error(response.status === 404 ? 'That category was not found.' : 'We could not delete this category.');
