@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { clearAccessToken, setAccessToken } from './authSession';
+import { clearAccessToken, setAccessToken, SESSION_EXPIRED_EVENT, SESSION_EXPIRED_MESSAGE } from './authSession';
 import UserProfile from './UserProfile';
 import ProtectedRoute from './ProtectedRoute';
 import FinancialAccounts from './FinancialAccounts';
@@ -46,6 +46,20 @@ export default function LoginForm({ onCreateAccount }: LoginFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
+
+  useEffect(() => {
+    function onExpired() {
+      setIsAuthenticated(false);
+      setPassword('');
+      setSubmitting(false);
+      setNoticeIsError(true);
+      setNotice(SESSION_EXPIRED_MESSAGE);
+      window.history.replaceState(null, '', '/login');
+      setCurrentPath('/login');
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
 
   useEffect(() => {
     function syncPath() {
@@ -102,7 +116,7 @@ export default function LoginForm({ onCreateAccount }: LoginFormProps) {
         throw new Error('The sign-in service returned an unexpected response. Please try again.');
       }
 
-      setAccessToken(payload.accessToken);
+      setAccessToken(payload.accessToken, payload.expiresIn);
       setIsAuthenticated(true);
       const pendingPayment = sessionStorage.getItem('pendingPaypalPayment');
       const pendingStripe = sessionStorage.getItem('pendingStripePayment');
