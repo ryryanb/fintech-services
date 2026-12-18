@@ -12,6 +12,7 @@ import PaymentForm from './PaymentForm';
 import PaymentCompletion from './PaymentCompletion';
 import PaymentStatus from './PaymentStatus';
 import FinanceAssistant from './FinanceAssistant';
+import FinancialNotifications from './FinancialNotifications';
 
 type LoginFormProps = {
   onCreateAccount: () => void;
@@ -64,7 +65,7 @@ export default function LoginForm({ onCreateAccount }: LoginFormProps) {
   useEffect(() => {
     function syncPath() {
       const path = window.location.pathname;
-      if (!isAuthenticated && (['/profile', '/accounts', '/accounts/new', '/transactions', '/transactions/new', '/categories', '/assistant', '/payments/new', '/payments/complete', '/payments/status'].includes(path) || /^\/transactions\/[^/]+$/.test(path))) {
+      if (!isAuthenticated && (['/profile', '/accounts', '/accounts/new', '/transactions', '/transactions/new', '/categories', '/notifications', '/assistant', '/payments/new', '/payments/complete', '/payments/status'].includes(path) || /^\/transactions\/[^/]+$/.test(path))) {
         window.history.replaceState(null, '', '/login');
         setCurrentPath('/login');
         return;
@@ -215,6 +216,15 @@ export default function LoginForm({ onCreateAccount }: LoginFormProps) {
         />
       </ProtectedRoute>
     );
+  }
+
+  if (isAuthenticated && currentPath === '/notifications') {
+    return <ProtectedRoute isAuthenticated={isAuthenticated}>
+      <FinancialNotifications
+        onBack={() => { window.history.pushState(null, '', '/profile'); setCurrentPath('/profile'); }}
+        onSignOut={() => { clearAccessToken(); setIsAuthenticated(false); window.history.replaceState(null, '', '/login'); setCurrentPath('/login'); }}
+      />
+    </ProtectedRoute>;
   }
 
   if (isAuthenticated && currentPath === '/assistant') {
@@ -372,6 +382,10 @@ export default function LoginForm({ onCreateAccount }: LoginFormProps) {
           onViewTransactions={() => {
             window.history.pushState(null, '', '/transactions');
             setCurrentPath('/transactions');
+          }}
+          onViewNotifications={() => {
+            window.history.pushState(null, '', '/notifications');
+            setCurrentPath('/notifications');
           }}
           onAskAI={() => {
             window.history.pushState(null, '', '/assistant');
