@@ -28,16 +28,19 @@ public class PaymentService {
     private final CheckoutGateway stripeCheckoutGateway;
     private final CheckoutGateway paypalCheckoutGateway;
     private final PayPalCheckoutGateway paypalGateway;
+    private final FinancialNotificationService notificationService;
 
     public PaymentService(
             PaymentRepository paymentRepository,
             @org.springframework.beans.factory.annotation.Qualifier("stripeCheckoutGateway") CheckoutGateway stripeCheckoutGateway,
             @org.springframework.beans.factory.annotation.Qualifier("paypalCheckoutGateway") CheckoutGateway paypalCheckoutGateway,
-            PayPalCheckoutGateway paypalGateway) {
+            PayPalCheckoutGateway paypalGateway,
+            FinancialNotificationService notificationService) {
         this.paymentRepository = paymentRepository;
         this.stripeCheckoutGateway = stripeCheckoutGateway;
         this.paypalCheckoutGateway = paypalCheckoutGateway;
         this.paypalGateway = paypalGateway;
+        this.notificationService = notificationService;
     }
 
     private CheckoutGateway gatewayFor(PaymentProvider provider) {
@@ -67,7 +70,9 @@ public class PaymentService {
         if (!matches) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                 "PayPal capture details did not match the original payment.");
         payment.markSucceeded();
-        return toResponse(paymentRepository.save(payment));
+        payment = paymentRepository.save(payment);
+        notificationService.recordTerminalPayment(payment);
+        return toResponse(payment);
     }
 
     @Transactional
@@ -94,6 +99,7 @@ public class PaymentService {
             default -> throw new IllegalArgumentException("Unsupported terminal payment status.");
         }
         paymentRepository.save(payment);
+        notificationService.recordTerminalPayment(payment);
     }
 
     @Transactional
