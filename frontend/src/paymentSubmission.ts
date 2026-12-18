@@ -110,7 +110,9 @@ function checkoutDestination(payload: unknown, expected: ValidPayment): string {
   }
   if (checkout.protocol !== 'https:' || checkout.username || checkout.password ||
       checkout.port || !CHECKOUT_HOSTS[expected.provider].has(checkout.hostname) ||
-      checkout.hash) {
+      // Stripe Checkout commonly supplies an opaque fragment (#fidkdWx...).
+      // Preserve that fragment; only PayPal links must have no fragment.
+      (expected.provider !== 'STRIPE' && checkout.hash)) {
     throw new PaymentSubmissionError('The payment service returned an untrusted checkout URL.');
   }
   return checkout.toString();
