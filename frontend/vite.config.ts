@@ -7,6 +7,10 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     proxy: {
+      '/api/notifications': {
+        target: 'http://localhost:8088',
+        changeOrigin: true,
+      },
       '/api/payments': {
         target: 'http://localhost:8088',
         changeOrigin: true,
