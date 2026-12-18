@@ -46,11 +46,14 @@ class PaymentServiceTest {
     @Mock
     private PayPalCheckoutGateway paypalGateway;
 
+    @Mock
+    private FinancialNotificationService notificationService;
+
     private PaymentService paymentService;
 
     @BeforeEach
     void setUp() {
-        paymentService = new PaymentService(paymentRepository, stripeCheckoutGateway, paypalCheckoutGateway, paypalGateway);
+        paymentService = new PaymentService(paymentRepository, stripeCheckoutGateway, paypalCheckoutGateway, paypalGateway, notificationService);
     }
 
     @Test
@@ -175,6 +178,28 @@ class PaymentServiceTest {
         assertEquals("cs_test_456", payment.getStripeSessionId());
     }
 
+
+    @Test
+    void duplicateStripeWebhookDoesNotSendAnotherNotification() {
+        Payment payment = pendingPayment("customer-123", "25.00", "USD", "Demo purchase",
+                PaymentProvider.STRIPE, "checkout-duplicate");
+        payment.attachCheckoutDetails("cs_test_duplicate", "https://checkout.stripe.com/c/pay/cs_test_duplicate");
+        when(paymentRepository.findById(payment.getId())).thenReturn(Optional.of(payment));
+        paymentService.updateStripePaymentStatus(payment.getId(), "cs_test_duplicate", PaymentStatus.SUCCEEDED);
+        paymentService.updateStripePaymentStatus(payment.getId(), "cs_test_duplicate", PaymentStatus.SUCCEEDED);
+        verify(notificationService).recordTerminalPayment(payment);
+    }
+
+    @Test
+    void invalidStripeSessionDoesNotGenerateNotification() {
+        Payment payment = pendingPayment("customer-123", "25.00", "USD", "Demo purchase",
+                PaymentProvider.STRIPE, "checkout-other");
+        payment.attachCheckoutDetails("cs_test_valid", "https://checkout.stripe.com/c/pay/cs_test_valid");
+        when(paymentRepository.findById(payment.getId())).thenReturn(Optional.of(payment));
+        assertThrows(ResponseStatusException.class, () ->
+                paymentService.updateStripePaymentStatus(payment.getId(), "cs_test_invalid", PaymentStatus.SUCCEEDED));
+        verify(notificationService, never()).recordTerminalPayment(any(Payment.class));
+    }
 
     @Test
     void stripeFailureWebhookMarksOnlyPaymentFailed() {
