@@ -88,6 +88,34 @@ test('rejects mismatched, completed and untrusted checkout responses without red
   }
 });
 
+test('accepts an authentic Stripe Checkout URL with an opaque fragment', async () => {
+  const url = 'https://checkout.stripe.com/c/pay/cs_test_sample#fidkdWxOYHwnPyd1blpx';
+  globalThis.fetch = async () => Response.json(checkout({ checkoutUrl: url }), { status: 201 });
+  assert.equal(await submitPayment(payment(), uuid), url);
+});
+
+test('Stripe fragments do not relax protocol, host, or credential restrictions', async () => {
+  const urls = [
+    'https://checkout.stripe.com.evil.example/c/pay/cs_test#fidkdWx',
+    'http://checkout.stripe.com/c/pay/cs_test#fidkdWx',
+    'https://user:secret@checkout.stripe.com/c/pay/cs_test#fidkdWx',
+    'https://checkout.stripe.com:8443/c/pay/cs_test#fidkdWx',
+  ];
+  for (const url of urls) {
+    globalThis.fetch = async () => Response.json(checkout({ checkoutUrl: url }), { status: 201 });
+    await assert.rejects(submitPayment(payment(), uuid), /untrusted checkout URL/);
+  }
+});
+
+test('PayPal approval URLs continue to reject fragments', async () => {
+  const paypal = { ...payment(), provider: 'PAYPAL' };
+  globalThis.fetch = async () => Response.json(checkout({
+    provider: 'PAYPAL',
+    checkoutUrl: 'https://www.sandbox.paypal.com/checkoutnow?token=test#fragment',
+  }), { status: 201 });
+  await assert.rejects(submitPayment(paypal, uuid), /untrusted checkout URL/);
+});
+
 test('accepts the HTTPS PayPal sandbox only for PayPal submissions', async () => {
   const paypal = { ...payment(), provider: 'PAYPAL' };
   globalThis.fetch = async () => Response.json(checkout({
